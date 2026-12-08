@@ -9,7 +9,7 @@ ORIANE : guidage piéton vocal + détection d'obstacles par caméra + sons spati
 - Dépôt : <https://github.com/AdrienFrl/oriane> (public, branche `main`)
 - En ligne : <https://adrienfrl.github.io/oriane/> (GitHub Pages, déployé depuis `main`, racine)
 - Téléphone de test : OnePlus Nord 2T, Chrome Android
-- Version en ligne : **v2.2-0** (lot 2.2-0 publié le 20/11). En cours : **v2.2-0.1** (voix Google de Chrome). `VERSION` dans `js/app.js` ; voir `source/HANDOFF.md`
+- Version en ligne : **v2.2-0.1** (voix Google de Chrome, 23/11). En cours : **v2.2-0.2** (mode intérieur / extérieur automatique). `VERSION` dans `js/app.js` ; voir `source/HANDOFF.md`
 
 ## Règles impératives
 
@@ -68,12 +68,12 @@ ORIANE : guidage piéton vocal + détection d'obstacles par caméra + sons spati
 | `js/app.js` | Application : interface, réglages (`DEFAULTS`, migration `settingsVersion`), commandes vocales (`handleUtterance`), détection de mouvement et d'intérieur, caméra (720p max, 24 i/s), recherche de lieux, export CSV du journal. Expose `window.__oriane` pour les tests |
 | `js/alerts.js` | `AlertManager` : suivi des objets, niveaux par type (`PRESETS` aveugle / malvoyant), annonces, bips, vibrations (`VIB`), `events` (journal détaillé). **Cœur de la v2.2** |
 | `js/sensors.js` | `TiltFilter` (inclinaison), `MotionState` (marche / immobile). Partagés direct / rejeu. À remplacer par `AttitudeSource` au lot 2.2-1 |
-| `js/pipeline.js` | `processFrame` : analyse → correction des distances → intérieur / extérieur (`IndoorDetector`) → alertes → compteur. Même code en direct et au rejeu |
+| `js/pipeline.js` | `processFrame` : analyse → correction des distances → intérieur / extérieur (`IndoorDetector`, `sceneOf` + réglage `sceneMode`) → alertes → compteur. Même code en direct et au rejeu |
 | `js/instruments.js` | `AlertCounter` (H1), `formatEvent`, `eventsToCsv`, résumés |
 | `js/rejeu.js` | Format d'enregistrement (gzip JSON, cartes de classes compressées), `Recorder`, `parseRecording`, `ReplaySession` |
 | `tools/rejeu.mjs` | Rejeu d'un enregistrement en ligne de commande |
 | `js/geometry.js` | `analyze(labels…)` : carte de classes → obstacles (distance, angle, latéral) + bord de trottoir |
-| `js/classes.js` | 150 classes ADE20K → 15 familles (`F`), couleurs, `isWalkable` |
+| `js/classes.js` | 150 classes ADE20K → 15 familles (`F`), couleurs, `isWalkable`, objets d'intérieur (`INDOOR_OBJECT_NAMES`, `isIndoorObject` : non annoncés en extérieur) |
 | `js/perception.js` / `js/perception-worker.js` | Capture vidéo, envoi au worker, inférence SegFormer, affichage du masque et du couloir |
 | `js/vision.js` | Secours COCO-SSD et distance par taille apparente |
 | `js/depth.js` | Profondeur Depth Anything (expérimental, non utilisé) |
@@ -85,7 +85,7 @@ ORIANE : guidage piéton vocal + détection d'obstacles par caméra + sons spati
 | `js/audio.js` | Sons spatialisés, `ping` |
 | `js/sim.js` | Simulation de marche le long d'un itinéraire |
 | `js/util.js` | Géométrie, formats français, stockage local |
-| `tests/core.test.js`, `tests/v2.test.js`, `tests/v22.test.js`, `tests/voix.test.js` | 58 tests unitaires + 2 `todo` (FON-25, FON-28, à corriger au lot 2.2-2) ; `voix.test.js` simule le moteur vocal de Chrome |
+| `tests/core.test.js`, `tests/v2.test.js`, `tests/v22.test.js`, `tests/voix.test.js`, `tests/scene.test.js` | 71 tests unitaires + 2 `todo` (FON-25, FON-28, à corriger au lot 2.2-2) ; `voix.test.js` simule le moteur vocal de Chrome ; `scene.test.js` : intérieur / extérieur |
 
 ## Commandes
 

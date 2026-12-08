@@ -13,9 +13,12 @@
 // silence quand on est immobile (sauf danger), alerte seulement si l'obstacle se rapproche,
 // 2 s minimum entre deux annonces non urgentes, « plusieurs obstacles » regroupés,
 // pas de répétition sauf si l'obstacle devient dangereux, commande « silence » (sauf dangers).
+// v2.2-0.2 : mode de scène (ctx.scene). En extérieur, les objets d'intérieur (portes, chaises, tables,
+// meubles… voir classes.js) ne sont pas annoncés : seulement « Stop » s'ils sont droit devant sous la
+// distance de danger. En intérieur, tout est signalé selon le profil, murs seulement droit devant.
 // Module pur : testé sous Node.
 
-import { F } from './classes.js';
+import { F, isIndoorObject } from './classes.js';
 import { fmtMeters, cap } from './util.js';
 
 const HYST = 0.6;
@@ -111,6 +114,16 @@ export class AlertManager {
     return { ...PRESETS.aveugle, ...(this.s.levels || {}) }[key] || 'son';
   }
 
+  /**
+   * Niveau d'une piste dans la scène : en extérieur, un objet d'intérieur est ramené au niveau
+   * « danger » (rien, sauf droit devant sous la distance de danger). Renvoie { level, cut }.
+   */
+  sceneLevel(tr, scene) {
+    const level = this.levelOf(FAMILY_KEY[tr.family]);
+    if (scene === 'exterieur' && isIndoorObject(tr.cls) && LEVEL_RANK[level] > LEVEL_RANK.danger) return { level: 'danger', cut: true };
+    return { level, cut: false };
+  }
+
   /** L'obstacle se rapproche : baisse d'au moins 15 cm sur au moins 0,4 s. */
   _approaching(tr) {
     const h = tr.hist;
@@ -150,7 +163,7 @@ export class AlertManager {
 
   /**
    * obstacles : [{ family, label, distance, lateral, latMin, latMax, angle }]
-   * ctx : { t, curb, lum, moving, indoor, navActive, muted }
+   * ctx : { t, curb, lum, moving, scene ('interieur' | 'exterieur'), indoor (= scene intérieur), navActive, muted }
    * Renvoie { beeps (bips continus), pings (bips uniques), speech, vibrate, tracks, events }
    * events : [{ t, type, id, key, label, level, distance, angle, lateral, speed, ttc, moving,
    *            reason, output, emitted, blocked, danger }] — une ligne par décision (journal détaillé).
@@ -165,7 +178,8 @@ export class AlertManager {
     const gapMs = (s.minGap ?? 2) * 1000;
     const moving = ctx.moving !== false;
     const muted = !!ctx.muted;
-    const indoor = !!ctx.indoor;
+    const scene = ctx.scene || (ctx.indoor ? 'interieur' : null);
+    const indoor = scene === 'interieur';
     const nav = !!ctx.navActive;
     const out = { beeps: [], pings: [], speech: [], vibrate: null };
     const vibrate = (p) => {
@@ -204,13 +218,13 @@ export class AlertManager {
         const a = o.distance < urgentDist ? 0.8 : 0.5;
         best.distance = best.distance * (1 - a) + o.distance * a;
         best.angle = best.angle * 0.5 + o.angle * 0.5;
-        Object.assign(best, { lateral: o.lateral, latMin: o.latMin, latMax: o.latMax, label: o.label, matched: true, misses: 0 });
+        Object.assign(best, { cls: o.cls, lateral: o.lateral, latMin: o.latMin, latMax: o.latMax, label: o.label, matched: true, misses: 0 });
         best.hits++;
         best.hist.push({ t, d: best.distance });
         while (best.hist.length > 2 && t - best.hist[0].t > 1500) best.hist.shift();
       } else {
         this.tracks.push({
-          id: this.nextId++, family: o.family, label: o.label, distance: o.distance, angle: o.angle,
+          id: this.nextId++, family: o.family, cls: o.cls, label: o.label, distance: o.distance, angle: o.angle,
           lateral: o.lateral, latMin: o.latMin, latMax: o.latMax, hits: 1, misses: 0, matched: true,
           hist: [{ t, d: o.distance }], inZone: false, entryDone: false, urgentDone: false, approachDone: false,
         });
@@ -224,7 +238,7 @@ export class AlertManager {
     for (const tr of this.tracks) {
       if (tr.misses > 0) continue;
       if (!(tr.hits >= 2 || tr.distance < urgentDist)) continue;
-      const level = this.levelOf(FAMILY_KEY[tr.family]);
+      const { level, cut } = this.sceneLevel(tr, scene);
       tr.level = level;
       const crossesAxis = tr.latMin <= 0 && tr.latMax >= 0;
       let inCorridor = tr.latMin <= half && tr.latMax >= -half;
@@ -250,7 +264,8 @@ export class AlertManager {
         } else if (!inDanger) {
           ev('entree', tr, {
             reason: `entrée dans la zone (${fmtNum(range)} m), ${this._approachText(tr)}`,
-            blocked: LEVEL_RANK[level] < 2 ? `niveau « ${level} » : rien hors danger` : muted ? 'mode silence' : 'immobile',
+            blocked: cut ? 'objet d’intérieur, mode extérieur : rien hors danger'
+              : LEVEL_RANK[level] < 2 ? `niveau « ${level} » : rien hors danger` : muted ? 'mode silence' : 'immobile',
           });
         }
       }

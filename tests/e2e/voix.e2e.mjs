@@ -89,6 +89,21 @@ try {
   await waitSaid(/ne répond pas|Je n’ai rien trouvé|position/);
   step('recherche de lieu : réponses dites');
 
+  // Mode de scène (v2.2-0.2) : commandes vocales et réglage
+  assert.equal(await page.locator('#sceneMode').inputValue(), 'auto', 'mode automatique par défaut');
+  for (const [cmd, mode, said] of [
+    ['mode intérieur', 'interieur', /^Mode intérieur/],
+    ['dehors', 'exterieur', /^Mode extérieur/],
+    ['mode automatique', 'auto', /détection automatique/],
+  ]) {
+    await page.locator('#destInput').fill(cmd);
+    await page.locator('#destForm button[type=submit]').click();
+    await waitSaid(said);
+    assert.equal(await page.evaluate(() => window.__oriane.settings.sceneMode), mode, cmd);
+    assert.equal(await page.locator('#sceneMode').inputValue(), mode, cmd);
+  }
+  step('mode intérieur / extérieur / automatique à la voix');
+
   const all = await spoken();
   assert.ok(all.length >= 4, `${all.length} phrases`);
   assert.ok(all.every((s) => s.lang === 'fr-FR' && s.voice === null), 'toutes en fr-FR, voix de Chrome');

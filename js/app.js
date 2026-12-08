@@ -21,7 +21,7 @@ import { Recorder, parseRecording, ReplaySession, fromBase64 } from './rejeu.js'
 import { FAMILY_COLORS, CLASS_FAMILY } from './classes.js';
 
 const $ = (s) => document.querySelector(s);
-const VERSION = '2.2-0.1';
+const VERSION = '2.2-0.2';
 
 const DEFAULTS = {
   orsKey: '',
@@ -37,6 +37,7 @@ const DEFAULTS = {
   vehicleRange: 10,
   profile: 'aveugle',
   levels: { ...PRESETS.aveugle },
+  sceneMode: 'auto', // v2.2-0.2 : 'auto' (intérieur / extérieur détecté), 'exterieur' ou 'interieur'
   beeps: true,
   vibrations: true,
   hrtf: true,
@@ -66,6 +67,11 @@ if ((settings.settingsVersion || 0) < 21) {
 // v2.2-0.1 : retour à la voix Google de Chrome par défaut (une voix choisie à la main a pu rendre l'appli muette)
 if ((settings.settingsVersion || 0) < 22) {
   Object.assign(settings, { voiceURI: '', settingsVersion: 22 });
+  store.set('settings', settings);
+}
+// v2.2-0.2 : mode de scène automatique (en extérieur, objets d'intérieur non annoncés)
+if ((settings.settingsVersion || 0) < 23) {
+  Object.assign(settings, { sceneMode: 'auto', settingsVersion: 23 });
   store.set('settings', settings);
 }
 settings.levels = { ...PRESETS.aveugle, ...(settings.levels || {}) };
@@ -534,6 +540,9 @@ function handleUtterance(text) {
     if (/(ou suis[- ]je|ou je suis|ou est[- ]ce que je suis|ma position)/.test(t)) return whereAmI();
     if (/(combien|reste[- ]t[- ]il|il reste|distance restante)/.test(t)) return say(nav.remainingText(), { priority: 2 });
     if (/(devant moi|qu'est[- ]ce qu'il y a|qu'y a[- ]t[- ]il|decris|autour de moi)/.test(t)) return describe();
+    if (/^(?:passe en |mets? le )?mode (?:interieur|dedans)$|^(?:je suis |on est )?(?:a l'interieur|dedans)$/.test(t)) return setSceneMode('interieur');
+    if (/^(?:passe en |mets? le )?mode (?:exterieur|dehors)$|^(?:je suis |on est )?(?:a l'exterieur|dehors)$/.test(t)) return setSceneMode('exterieur');
+    if (/^(?:passe en |mets? le )?mode (?:auto|automatique)$|detection (?:automatique )?du lieu/.test(t)) return setSceneMode('auto');
     if (/(lance|demarre|commence|active).*enregistrement/.test(t)) return startRecording();
     if (/(arrete|stop|termine|coupe).*enregistrement/.test(t)) return stopRecording();
     if (/(coupe|desactive|arrete|eteins|stop).*(detection|obstacle|camera)/.test(t)) return stopDetection();
@@ -557,7 +566,7 @@ async function whereAmI() {
 
 function describe() {
   let text = 'La détection n’est pas active. Dites : active la détection.';
-  if (det.running) text = det.mode === 'scene' ? alerts.describe() : vision.describe();
+  if (det.running) text = det.mode === 'scene' ? (det.scene ? (det.scene === 'interieur' ? 'Intérieur. ' : 'Extérieur. ') : '') + alerts.describe() : vision.describe();
   say(text, { priority: 2, interrupt: true });
 }
 
@@ -566,14 +575,14 @@ function help() {
     'Dites « Dis Oriane », ou appuyez sur Parler, puis une destination : un magasin, un lieu ou une adresse, ' +
       'par exemple Intermarché à Montauban, ou la pharmacie la plus proche. ' +
       'Vous pouvez aussi dire : active la détection, qu’y a-t-il devant moi, silence, reprends, répète, où suis-je, ' +
-      'distance restante, arrête la détection, ou arrête le guidage.',
+      'distance restante, mode intérieur, mode extérieur, mode automatique, arrête la détection, ou arrête le guidage.',
     { priority: 2, interrupt: true }
   );
 }
 
 // ---------------- Détection d'obstacles (indépendante du guidage) ----------------
 
-const det = { running: false, mode: null, stream: null, tiltSince: null, lastTiltWarn: -Infinity, indoor: false, muted: false };
+const det = { running: false, mode: null, stream: null, tiltSince: null, lastTiltWarn: -Infinity, scene: null, muted: false };
 const alerts = new AlertManager(settings);
 const counter = new AlertCounter();
 /** Environnement du traitement des analyses, le même qu'au rejeu (pipeline.js). */
@@ -608,8 +617,12 @@ function onPerception(msg) {
   const t = performance.now();
   const ctx = { t, moving: isMoving(), navActive: nav.active, muted: det.muted };
   const p = processFrame(env, msg, ctx);
-  det.indoor = env.indoor.indoor;
-  if (p.indoorChanged) log(det.indoor ? 'Mode intérieur (murs signalés seulement droit devant).' : 'Mode extérieur.');
+  if (p.scene !== det.scene) {
+    const first = det.scene == null;
+    det.scene = p.scene;
+    log(p.scene === 'interieur' ? `Mode intérieur${sceneHow()} : portes, meubles et murs droit devant signalés.` : `Mode extérieur${sceneHow()} : portes, chaises et meubles d’intérieur non annoncés.`);
+    if (!first && !det.muted) say(p.scene === 'interieur' ? 'Intérieur.' : 'Extérieur.', { priority: 1, key: 'scene' });
+  }
   for (const e of p.r.events) alertEvents.push({ ...e, wall: wallTime(e.t) });
   if (alertEvents.length > 5000) alertEvents.splice(0, alertEvents.length - 5000);
   logEvents(p.r.events);
@@ -621,6 +634,24 @@ function onPerception(msg) {
   emitOutputs(p.r);
   if (settings.showVideo) perception.drawOverlay(p.r.tracks, p.curb);
   checkTilt();
+}
+
+const sceneHow = () => ((settings.sceneMode || 'auto') === 'auto' ? ' (automatique)' : ' (imposé)');
+
+/** Change le mode de scène : 'auto', 'exterieur' ou 'interieur' (réglage ou commande vocale). */
+function setSceneMode(mode) {
+  settings.sceneMode = mode;
+  store.set('settings', settings);
+  const sel = $('#sceneMode');
+  if (sel) sel.value = mode;
+  det.scene = null; // le prochain mode est noté dans le journal sans être annoncé deux fois
+  vibrate(VIB.confirm);
+  say(
+    mode === 'interieur' ? 'Mode intérieur : je signale aussi les portes et les meubles.'
+      : mode === 'exterieur' ? 'Mode extérieur : je ne signale que l’important.'
+        : 'Intérieur ou extérieur : détection automatique.',
+    { priority: 2, interrupt: true }
+  );
 }
 
 /** Sons, voix et vibrations d'une analyse (direct ou rejeu en temps réel). */
@@ -781,7 +812,7 @@ setInterval(() => {
   const p = getPitch();
   if (p != null) parts.push(`inclinaison ${Math.round(p)}°`);
   parts.push(isMoving() ? 'en marche' : 'immobile (silence sauf danger)');
-  if (det.mode === 'scene') parts.push(det.indoor ? 'intérieur' : 'extérieur');
+  if (det.mode === 'scene' && det.scene) parts.push((det.scene === 'interieur' ? 'intérieur' : 'extérieur') + ((settings.sceneMode || 'auto') === 'auto' ? ' (auto)' : ' (imposé)'));
   if (det.muted) parts.push('SILENCE');
   if (settings.alertCounter) parts.push(counterStatus(counter, performance.now()));
   if (recorder) parts.push(`● ENREGISTREMENT ${fmtDuration(recorder.durationMs)}`);

@@ -98,3 +98,24 @@ export const CLASS_TABLE = ADE_LABELS.map((name) => {
 });
 
 export const CLASS_FAMILY = Uint8Array.from(CLASS_TABLE.map((c) => c.family));
+
+// ---------- Objets d'intérieur (v2.2-0.2, mode extérieur) ----------
+// En extérieur, ces objets ne sont pas annoncés : ils ne sont signalés que s'ils sont droit devant,
+// sous la distance de danger (« Stop, chaise »), par exemple une chaise de terrasse sur le trottoir.
+// Les objets qu'on trouve aussi dehors (banc, plante, pot, sculpture, cabine, tente, carton, panier,
+// poubelle, poteau…) restent annoncés dans les deux modes.
+export const INDOOR_OBJECT_NAMES = [
+  // portes, miroirs, vitrines
+  'door', 'screen door', 'mirror', 'case',
+  // meubles
+  'bed', 'cabinet', 'table', 'chair', 'sofa', 'shelf', 'armchair', 'seat', 'desk', 'wardrobe', 'lamp',
+  'bathtub', 'cushion', 'chest of drawers', 'counter', 'sink', 'fireplace', 'refrigerator', 'pool table',
+  'pillow', 'bookcase', 'coffee table', 'toilet', 'countertop', 'stove', 'kitchen island', 'computer',
+  'swivel chair', 'bar', 'arcade machine', 'television receiver', 'ottoman', 'buffet', 'washer', 'stool',
+  'cradle', 'oven', 'dishwasher', 'radiator', 'vase', 'fan', 'shower', 'conveyer belt', 'stage',
+  // petits objets de maison ou de magasin
+  'book', 'towel', 'apparel', 'microwave', 'screen', 'blanket', 'tray', 'crt screen', 'plate', 'monitor', 'glass',
+];
+const INDOOR_OBJECT_CLS = new Set(INDOOR_OBJECT_NAMES.map((n) => ADE_LABELS.indexOf(n)));
+/** Vrai si la classe ADE20K est un objet d'intérieur (non annoncé en mode extérieur). */
+export const isIndoorObject = (cls) => INDOOR_OBJECT_CLS.has(cls);

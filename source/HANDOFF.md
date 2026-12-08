@@ -66,6 +66,17 @@ Spécification détaillée et critères d'acceptation : FON-20 à FON-41, NFR-20
 
 **Pour clore le lot** : publier sur GitHub Pages (fusion dans `main`), puis Adrien enregistre 3 marches (voitures garées, suivre un piéton, longer une façade) et envoie les fichiers ; ils deviennent les rejeux de référence (FON-25, FON-28, FON-30, NFR-21).
 
+## v2.2-0.2 — intérieur / extérieur automatique (07/12/2026)
+
+Demande d'Adrien : moins d'alertes dehors. Avance sur le lot 2.2-4 (C1 modes de scène), sans attendre les lots 2.2-1 à 2.2-3.
+
+- `IndoorDetector` (pipeline.js) : plus d'indices (intérieur : sol, plafond, tapis, lit, canapé, armoire, baignoire, bibliothèque, frigo, lustre, toilettes ; extérieur : ciel, arbre, route, herbe, trottoir, terre, champ, chemin, voiture, lampadaire, feu). Décision à la majorité des 3 premières analyses, puis hystérésis inchangée (≈ 10 analyses).
+- `sceneOf(settings, detector)` : réglage `sceneMode` = `auto` (défaut) | `exterieur` | `interieur`. Migration `settingsVersion` 23.
+- `AlertManager.sceneLevel` : en extérieur, un objet d'intérieur (`isIndoorObject(cls)`, liste dans classes.js) est ramené au niveau « danger » (rien, sauf « Stop » droit devant sous 1,5 m) ; un niveau déjà plus bas n'est pas relevé. Les pistes gardent la classe ADE20K (`cls`). Journal : « objet d’intérieur, mode extérieur ».
+- Règles des personnes, des véhicules et des murs inchangées.
+- Appli : changement de mode noté au journal et dit (« Intérieur. » / « Extérieur. », priorité 1, pas en silence), ligne d'état « extérieur (auto) », « Qu'y a-t-il devant ? » commence par la scène, commandes « mode intérieur / extérieur / automatique », « dedans », « dehors ».
+- Tests : `tests/scene.test.js` (13 tests), e2e voix complété. **À vérifier sur le terrain** : bascule à l'entrée d'un magasin, d'un hall, sous un porche.
+
 ## Pour lancer les tests
 
 ```bash

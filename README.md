@@ -1,4 +1,4 @@
-# ORIANE v2.2-0.1 — prototype web
+# ORIANE v2.2-0.2 — prototype web
 
 Guidage piéton vocal et détection d'obstacles par la caméra, pour personnes aveugles et malvoyantes.
 Prototype d'étude : **ORIANE complète la canne blanche ou le chien guide, il ne les remplace pas.**
@@ -47,6 +47,28 @@ Autres outils :
   en option, les alertes retenues et pourquoi (immobile, silence, niveau…). Export CSV : Journal → Exporter les alertes détaillées.
 - Sur ordinateur : `node tools/rejeu.mjs fichier.json.gz [--tout] [--set alertRange=4] [--set levels.poteau=jamais] [--csv=sortie.csv]`.
 
+## Intérieur et extérieur (v2.2-0.2)
+
+ORIANE reconnaît seule si vous êtes **dedans ou dehors** d'après ce que voit la caméra
+(plafond, sol intérieur, tapis, gros meubles contre ciel, route, trottoir, herbe, arbres, voitures, lampadaires).
+Décision en une demi-seconde au démarrage, puis changement après environ 2 s de scène différente,
+pour ne pas basculer devant une porte ouverte ou une vitrine. Chaque changement est dit (« Extérieur. »).
+
+**En extérieur, seul l'important est signalé :**
+
+| Signalé (selon le profil) | Non annoncé (seulement « Stop » s'il est juste devant, sous 1,5 m) |
+|---|---|
+| véhicule qui approche · voiture, bus, vélo à l'arrêt sur le chemin (danger) · poteau, lampadaire, panneau, feu · poubelle, tonneau · obstacle non reconnu (sac, rocher…) · banc, plante, pot, carton, sculpture, cabine, tente · personne qui vient vers vous · bord de trottoir · escalier, marche · vitre, porte vitrée · eau · mur, façade, barrière (danger) · arbre (danger) | porte · chaise, table, canapé, fauteuil, tabouret, bureau, lit, armoire, étagère, meuble, lampe, comptoir, lavabo, frigo, radiateur… · miroir, vitrine · écrans, livres, vêtements, vaisselle |
+
+**En intérieur**, tout est signalé selon le profil : portes et meubles (vibration courte), personnes,
+escaliers, vitres, poteaux, obstacles ; murs seulement droit devant, à moins de 2 m.
+
+Les règles des personnes ne changent pas : annonce seulement si la personne **se rapproche** et entre
+dans le couloir de marche ; quelqu'un qui marche devant vous au même pas ou qui passe sur le côté ne déclenche rien.
+
+Réglages → Priorités → « Intérieur ou extérieur » : automatique (par défaut), toujours extérieur, toujours intérieur.
+À la voix : « mode intérieur », « mode extérieur » (ou « dedans », « dehors »), « mode automatique ».
+
 ## Priorisation des alertes (v2.1, questionnaire du 20/11/2026)
 
 | Niveau | Effet | Types d'obstacles (profil aveugle) |
@@ -64,6 +86,7 @@ Règles communes :
 - 2 s minimum entre deux annonces, sans limite par minute ; obstacles apparus ensemble : « Plusieurs obstacles. » + le plus important.
 - Pas de répétition, sauf si l'obstacle devient dangereux.
 - **Intérieur** (détecté automatiquement) : murs signalés seulement droit devant, à moins de 2 m.
+- **Extérieur** : portes, chaises et meubles d'intérieur non annoncés (voir plus haut).
 - « **Dis Oriane, silence** » : seuls les dangers et le niveau 1 restent, jusqu'à « Dis Oriane, reprends ».
 - Vibrations : longue = danger, courte = information, triple = commande comprise.
 - Profil « malvoyant » disponible (moins d'alertes) ; chaque niveau est réglable dans Réglages → Priorités.
@@ -81,7 +104,8 @@ personnes, véhicules, végétation, eau, bord de trottoir, et tout autre obstac
 | « active la détection » / « arrête la détection » | détection d'obstacles |
 | « silence » / « reprends » | coupe les alertes non urgentes / les rétablit |
 | « commence l'enregistrement » / « arrête l'enregistrement » | enregistre une marche (outils de test) |
-| « qu'y a-t-il devant moi » | décrit ce que voit la caméra |
+| « qu'y a-t-il devant moi » | dit « Intérieur » ou « Extérieur », puis décrit ce que voit la caméra |
+| « mode intérieur » / « mode extérieur » / « mode automatique » | impose le mode de scène ou revient à la détection automatique |
 | « répète », « où suis-je », « combien reste-t-il » | guidage |
 | « arrête le guidage », « aide » | |
 
